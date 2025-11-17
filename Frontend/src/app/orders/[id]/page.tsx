@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { getOrderRequest } from "../../../redux/actions/orderActions";
 import { RootState } from "../../../redux/store";
 import { paymentService } from "../../../services/paymentService";
@@ -19,6 +19,7 @@ import ReturnRequestModal from "../../../components/ReturnRequestModal";
 export default function OrderDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const dispatch = useDispatch();
   const { currentOrder, loading, error } = useSelector(
     (state: RootState) => state.orders
@@ -62,6 +63,17 @@ export default function OrderDetailPage() {
       loadOrderReviews();
     }
   }, [currentOrder]);
+
+  // Tự động in khi có tham số print=true
+  useEffect(() => {
+    const printParam = searchParams.get('print');
+    if (printParam === 'true' && currentOrder && !loading) {
+      // Đợi một chút để đảm bảo trang đã render xong
+      setTimeout(() => {
+        window.print();
+      }, 1000);
+    }
+  }, [searchParams, currentOrder, loading]);
 
   const loadOrderReviews = async () => {
     if (!currentOrder) return;

@@ -9,6 +9,7 @@ import { orderService, Order, PaginatedOrdersResponse } from "../../../services/
 import { signalRService } from "../../../services/signalRService";
 import Link from "next/link";
 import { encodeOrderId } from "../../../utils/idEncoder";
+import { generateInvoicePDF } from "../../../utils/pdfGenerator";
 
 export default function AdminOrdersPage() {
   const router = useRouter();
@@ -30,6 +31,7 @@ export default function AdminOrdersPage() {
     hasNextPage: false,
   });
   const [updatingOrderId, setUpdatingOrderId] = useState<number | null>(null);
+  const [generatingPdfId, setGeneratingPdfId] = useState<number | null>(null);
   const [mounted, setMounted] = useState(false);
   const signalRConnected = useRef(false);
 
@@ -215,6 +217,29 @@ export default function AdminOrdersPage() {
     }).format(date);
   };
 
+  const handlePrintInvoice = async (order: Order) => {
+    try {
+      setGeneratingPdfId(order.id);
+      
+      // Kiểm tra xem order đã có items chưa
+      let orderWithItems = order;
+      
+      // Nếu order không có items hoặc items rỗng, fetch order details
+      if (!order.items || order.items.length === 0) {
+        orderWithItems = await orderService.getOrder(order.id);
+      }
+      
+      // Generate và download PDF
+      await generateInvoicePDF(orderWithItems);
+      toast.success("Đã tạo hóa đơn PDF thành công!");
+    } catch (error: any) {
+      console.error("Error generating PDF:", error);
+      toast.error(error.response?.data?.message || error.message || "Lỗi khi tạo hóa đơn PDF");
+    } finally {
+      setGeneratingPdfId(null);
+    }
+  };
+
   const orderStatuses = [
     { value: "Pending", label: "Chờ xử lý" },
     { value: "Confirmed", label: "Đã xác nhận" },
@@ -350,12 +375,32 @@ export default function AdminOrdersPage() {
                               <div className="text-sm text-gray-500">{formatDate(order.createdAt)}</div>
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                              <Link
-                                href={`/orders/${encodeOrderId(order.id)}`}
-                                className="text-indigo-600 hover:text-indigo-900 mr-4"
-                              >
-                                Xem chi tiết
-                              </Link>
+                              <div className="flex items-center gap-3">
+                                <Link
+                                  href={`/orders/${encodeOrderId(order.id)}`}
+                                  className="text-indigo-600 hover:text-indigo-900"
+                                >
+                                  Xem chi tiết
+                                </Link>
+                                <button
+                                  onClick={() => handlePrintInvoice(order)}
+                                  disabled={order.orderStatus !== "Completed" || generatingPdfId === order.id}
+                                  className={`${
+                                    order.orderStatus === "Completed" && generatingPdfId !== order.id
+                                      ? "text-green-600 hover:text-green-900 cursor-pointer"
+                                      : "text-gray-400 cursor-not-allowed"
+                                  }`}
+                                  title={
+                                    order.orderStatus === "Completed"
+                                      ? generatingPdfId === order.id
+                                        ? "Đang tạo PDF..."
+                                        : "Xuất hóa đơn PDF"
+                                      : "Chỉ có thể xuất hóa đơn khi đơn hàng đã hoàn thành"
+                                  }
+                                >
+                                  {generatingPdfId === order.id ? "Đang tạo..." : "In hóa đơn"}
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))}
